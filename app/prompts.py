@@ -1,3 +1,4 @@
+
 """
 Prompt template management for video analysis.
 Loads and manages XML prompt templates for different video types.
@@ -15,6 +16,11 @@ VIDEO_TYPES = {
         "name": "General Analysis",
         "description": "Universal video analysis for any content type",
         "prompt_file": "chunk_analysis_prompt.xml"
+    },
+    "tiktok_reels_flow": {
+        "name": "TikTok / Reels → Google Flow Prompt",
+        "description": "Reverse-engineer short videos shot by shot, including original-language dialogue and audio, into a faithful, ready-to-paste Google Flow prompt",
+        "prompt_file": "chunk_analysis_tiktok_reels_flow.xml"
     },
     "lecture": {
         "name": "Lecture / Educational",
@@ -182,11 +188,13 @@ class PromptManager:
 
     def load_combine_prompt(self, video_type: Optional[str] = None) -> str:
         """Load prompt for combining chunk analyses."""
-        filename = (
-            "combine_analysis_youtube_analytics.xml"
-            if video_type == "youtube_analytics"
-            else "combine_analysis_prompt.xml"
-        )
+        if video_type == "youtube_analytics":
+            filename = "combine_analysis_youtube_analytics.xml"
+        elif video_type == "tiktok_reels_flow":
+            filename = "combine_analysis_tiktok_reels_flow.xml"
+        else:
+            filename = "combine_analysis_prompt.xml"
+
         cache_key = f"combine_analysis_{video_type or 'default'}"
 
         if cache_key in self._cache:
