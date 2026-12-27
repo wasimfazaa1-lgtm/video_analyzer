@@ -1,3 +1,4 @@
+
 """
 Google Gemini video analyzer using the Generative AI SDK.
 Supports both direct API access and Vertex AI.
@@ -90,16 +91,23 @@ class GeminiAnalyzer(BaseAnalyzer):
             if video_file.state.name == "FAILED":
                 raise VideoProcessingError("Video processing failed on Gemini side")
 
-            # Format prompt with chunk info if provided
+            # Format prompt with chunk info if provided.
+            # Keep timestamps in seconds with millisecond precision.
             formatted_prompt = prompt
             if chunk_info:
                 try:
                     formatted_prompt = prompt.format(
                         chunk_number=chunk_info.get("chunk_number", 1),
                         total_chunks=chunk_info.get("total_chunks", 1),
-                        start_time_minutes=round(chunk_info.get("start_time", 0) / 60, 1),
-                        end_time_minutes=round(chunk_info.get("end_time", 0) / 60, 1),
-                        duration_minutes=round(chunk_info.get("duration", 0) / 60, 1)
+                        start_time_seconds=round(
+                            float(chunk_info.get("start_time", 0)), 3
+                        ),
+                        end_time_seconds=round(
+                            float(chunk_info.get("end_time", 0)), 3
+                        ),
+                        duration_seconds=round(
+                            float(chunk_info.get("duration", 0)), 3
+                        )
                     )
                 except KeyError:
                     # If prompt doesn't have placeholders, use as-is
