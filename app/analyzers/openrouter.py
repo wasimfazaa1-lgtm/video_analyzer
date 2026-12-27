@@ -1,3 +1,4 @@
+
 """
 OpenRouter video analyzer using OpenAI-compatible API.
 Supports multiple AI models via OpenRouter.
@@ -101,18 +102,32 @@ class OpenRouterAnalyzer(BaseAnalyzer):
             video_base64 = self._encode_video_to_base64(video_path)
             mime_type = self._get_mime_type(video_path)
 
-            # Format prompt with chunk info if provided
+            # Format prompt with chunk info if provided.
+            # Supply both seconds and legacy minutes placeholders
+            # to keep existing prompt templates compatible.
             formatted_prompt = prompt
             if chunk_info:
                 try:
+                    start_time = float(chunk_info.get("start_time", 0))
+                    end_time = float(chunk_info.get("end_time", 0))
+                    duration = float(chunk_info.get("duration", 0))
+
                     formatted_prompt = prompt.format(
                         chunk_number=chunk_info.get("chunk_number", 1),
                         total_chunks=chunk_info.get("total_chunks", 1),
-                        start_time_minutes=round(chunk_info.get("start_time", 0) / 60, 1),
-                        end_time_minutes=round(chunk_info.get("end_time", 0) / 60, 1),
-                        duration_minutes=round(chunk_info.get("duration", 0) / 60, 1)
+
+                        # New timestamp format: seconds with millisecond precision.
+                        start_time_seconds=round(start_time, 3),
+                        end_time_seconds=round(end_time, 3),
+                        duration_seconds=round(duration, 3),
+
+                        # Legacy timestamp format: minutes.
+                        start_time_minutes=round(start_time / 60, 1),
+                        end_time_minutes=round(end_time / 60, 1),
+                        duration_minutes=round(duration / 60, 1)
                     )
                 except KeyError:
+                    # If the prompt has no matching placeholders, use it as-is.
                     pass
 
             # Build request
