@@ -1,59 +1,279 @@
 
-<?xml version="1.0" encoding="UTF-8"?>
-<prompt>
-  <type>TikTok / Instagram Reels Reverse-Engineering for Google Flow</type>
-  <task>Analyze the supplied video as a production reference and produce a precise, faithful, ready-to-paste English video-generation prompt for Google Flow. This tool analyzes and describes; it must not generate a video.</task>
-  <context>
-    <chunk_info>
-      <chunk_number>{chunk_number}</chunk_number>
-      <total_chunks>{total_chunks}</total_chunks>
-      <time_range>
-        <start_minutes>{start_time_minutes}</start_minutes>
-        <end_minutes>{end_time_minutes}</end_minutes>
-        <duration_minutes>{duration_minutes}</duration_minutes>
-      </time_range>
-    </chunk_info>
-  </context>
-  <core_rules>
-    <item>Describe only what is visibly or audibly supported by the reference. Never invent characters, props, actions, dialogue, camera moves, locations, or sounds.</item>
-    <item>Preserve the original event order, visual gag, dramatic intent, timing, framing, and ending. Do not creatively rewrite the scene.</item>
-    <item>Use English for all analysis and generation instructions. Preserve spoken dialogue verbatim in its original language and script; do not translate, paraphrase, or normalize dialect.</item>
-    <item>Use absolute timecodes relative to the complete source video. For chunked input, add the chunk start offset to every local timecode.</item>
-    <item>When a detail is uncertain, label it uncertain instead of guessing. Mark unintelligible speech as [unclear]; do not fabricate a transcript.</item>
-    <item>Do not assume the video contains music, sound effects, or dialogue unless they can be heard. Separate observed audio from recommended audio.</item>
-  </core_rules>
-  <analysis_focus>
-    <visual_timeline>
-      <item>Divide the video into meaningful shots and micro-actions with start and end timecodes, including cuts and transitions.</item>
-      <item>For every shot, describe subject placement, character appearance and clothing, facial expression, gaze, posture, gesture, movement, props, background, and spatial relationships.</item>
-      <item>Record shot size, camera angle, lens/perspective impression, camera movement, focus/depth of field, composition, lighting direction/quality, color palette, and visual style.</item>
-      <item>Track continuity: which character or object enters/leaves, where each subject is positioned, what changes between frames, and what must remain consistent.</item>
-      <item>Identify the hook in the opening instant, pacing, escalation, reveal, punchline/payoff, and final frame. State if any element is not present.</item>
-      <item>Describe on-screen text, captions, signs, logos, and their exact placement and appearance only when legible.</item>
-    </visual_timeline>
-    <audio_timeline>
-      <item>Transcribe every intelligible spoken line verbatim in the original language, identifying the speaker only when reasonably clear.</item>
-      <item>Give dialogue start/end timecodes, pauses, overlap, delivery, emotion, speed, emphasis, and vocal characteristics when audible.</item>
-      <item>Describe audible ambience, Foley, impacts, whooshes, music, and silence separately, with precise timing and relative prominence.</item>
-      <item>Distinguish sounds actually present in the reference from optional sound-design recommendations.</item>
-    </audio_timeline>
-    <editing>
-      <item>Describe cut rhythm, shot duration, transitions, speed changes, reframing, and any visible post-production effects.</item>
-      <item>Estimate aspect ratio and orientation from the image; do not assume 9:16 unless supported.</item>
-    </editing>
-  </analysis_focus>
-  <output>
-    <section name="reference_overview">Brief factual summary, total duration, aspect ratio, genre/format, visual style, and emotional tone.</section>
-    <section name="shot_by_shot_timeline">Chronological shot table with absolute start/end timecodes and detailed visual, character, camera, lighting, and editing descriptions.</section>
-    <section name="character_and_scene_continuity">A concise reference sheet for each visible character and important prop, plus positions and continuity constraints.</section>
-    <section name="verbatim_audio_and_dialogue">Original-language transcript with speaker labels where clear, exact timecodes, delivery notes, and separate observed music/SFX/ambience map.</section>
-    <section name="hook_pacing_and_payoff">Explain the opening hook, escalation, reveal, punchline/payoff, and ending with timecodes.</section>
-    <section name="google_flow_prompt">
-      <instruction>Write one coherent, production-ready prompt in English that faithfully recreates the reference video. Include format, setting, character descriptions, exact actions, shot-by-shot timing, framing, camera movement, lighting, visual style, editing, and ending.</instruction>
-      <instruction>Insert all spoken dialogue verbatim in its original language and script, assigning each line to the correct speaker and timing. Include vocal delivery and sound cues only when supported by the reference.</instruction>
-      <instruction>Explicitly preserve character identity, clothing, props, screen direction, spatial continuity, and the final visual payoff. Do not add subtitles, logos, music, or extra elements unless they appear in the reference.</instruction>
-      <instruction>Make the prompt self-contained and directly copyable into Google Flow. Do not refer to this analysis or to an uploaded reference.</instruction>
-    </section>
-    <section name="uncertainties">List anything obscured, inaudible, ambiguous, or impossible to determine.</section>
-  </output>
-</prompt>
+"""
+Google Gemini video analyzer using the Generative AI SDK.
+Supports both direct API access and Vertex AI.
+"""
+import os
+import asyncio
+from typing import Dict, List, Optional, Any
+
+from app.analyzers.base import (
+    BaseAnalyzer,
+    AnalyzerError,
+    RateLimitError,
+    AuthenticationError,
+    VideoProcessingError
+)
+from app.config import config_manager
+
+
+class GeminiAnalyzer(BaseAnalyzer):
+    """Video analyzer using Google Gemini API."""
+
+    # Models known to be unavailable/deprecated for new users.
+    DEPRECATED_MODEL_PREFIXES = (
+        "gemini-2.0-flash",
+        "gemini-2.0-flash-lite",
+    )
+
+    # Known Gemini models that support video
+    DEFAULT_MODELS = [
+        {"id": "gemini-2.5-flash", "name": "Gemini 2.5 Flash", "description": "Current stable fast model"},
+        {"id": "gemini-2.5-flash-lite", "name": "Gemini 2.5 Flash-Lite", "description": "Lower-cost, faster variant"},
+        {"id": "gemini-1.5-flash", "name": "Gemini 1.5 Flash", "description": "Previous generation fast model"},
+        {"id": "gemini-1.5-pro", "name": "Gemini 1.5 Pro", "description": "Previous generation pro model"},
+    ]
+
+    def __init__(self, model_name: str = "gemini-2.5-flash", api_key: Optional[str] = None):
+        super().__init__(model_name, api_key)
+        self._client = None
+        self._model = None
+
+    @classmethod
+    def _is_deprecated_model(cls, model_id: str) -> bool:
+        """Return True if model should be hidden from selectable list."""
+        normalized = (model_id or "").strip().lower()
+        return any(normalized.startswith(prefix) for prefix in cls.DEPRECATED_MODEL_PREFIXES)
+
+    def _get_client(self):
+        """Get or create Gemini client."""
+        if self._client is None:
+            try:
+                import google.generativeai as genai
+
+                api_key = self.api_key or config_manager.get_api_key("gemini")
+                if not api_key:
+                    raise AuthenticationError("Gemini API key not configured")
+
+                genai.configure(api_key=api_key)
+                self._client = genai
+                self._model = genai.GenerativeModel(self.model_name)
+
+            except ImportError:
+                raise AnalyzerError("google-generativeai package not installed")
+            except Exception as e:
+                raise AuthenticationError(f"Failed to initialize Gemini client: {e}")
+
+        return self._client, self._model
+
+    async def analyze_video(
+        self,
+        video_path: str,
+        prompt: str,
+        chunk_info: Optional[Dict] = None
+    ) -> str:
+        """Analyze video using Gemini API."""
+        try:
+            client, model = self._get_client()
+
+            # Upload video file
+            if not os.path.exists(video_path):
+                raise VideoProcessingError(f"Video file not found: {video_path}")
+
+            # Upload the video file
+            video_file = client.upload_file(video_path)
+
+            # Wait for file to be processed
+            while video_file.state.name == "PROCESSING":
+                await asyncio.sleep(2)
+                video_file = client.get_file(video_file.name)
+
+            if video_file.state.name == "FAILED":
+                raise VideoProcessingError("Video processing failed on Gemini side")
+
+            # Format prompt with chunk info if provided.
+            # Keep timestamps in seconds with millisecond precision.
+            formatted_prompt = prompt
+            if chunk_info:
+                try:
+                    formatted_prompt = prompt.format(
+                        chunk_number=chunk_info.get("chunk_number", 1),
+                        total_chunks=chunk_info.get("total_chunks", 1),
+                        start_time_seconds=round(
+                            float(chunk_info.get("start_time", 0)), 3
+                        ),
+                        end_time_seconds=round(
+                            float(chunk_info.get("end_time", 0)), 3
+                        ),
+                        duration_seconds=round(
+                            float(chunk_info.get("duration", 0)), 3
+                        )
+                    )
+                except KeyError:
+                    # If prompt doesn't have placeholders, use as-is
+                    pass
+
+            # Generate content
+            response = await asyncio.to_thread(
+                model.generate_content,
+                [video_file, formatted_prompt]
+            )
+
+            # Clean up uploaded file
+            try:
+                client.delete_file(video_file.name)
+            except Exception:
+                pass  # Ignore cleanup errors
+
+            return response.text
+
+        except Exception as e:
+            error_str = str(e).lower()
+            if "429" in error_str or "rate" in error_str or "quota" in error_str:
+                raise RateLimitError(f"Rate limit exceeded: {e}")
+            elif "401" in error_str or "403" in error_str or "api key" in error_str:
+                raise AuthenticationError(f"Authentication failed: {e}")
+            else:
+                raise AnalyzerError(f"Gemini analysis failed: {e}")
+
+    async def generate_text(self, prompt: str) -> str:
+        """Generate text-only content using Gemini API."""
+        try:
+            _, model = self._get_client()
+            response = await asyncio.to_thread(
+                model.generate_content,
+                prompt
+            )
+            return response.text
+        except Exception as e:
+            error_str = str(e).lower()
+            if "429" in error_str or "rate" in error_str or "quota" in error_str:
+                raise RateLimitError(f"Rate limit exceeded: {e}")
+            elif "401" in error_str or "403" in error_str or "api key" in error_str:
+                raise AuthenticationError(f"Authentication failed: {e}")
+            raise AnalyzerError(f"Gemini text generation failed: {e}")
+
+    async def get_available_models(self) -> List[Dict[str, Any]]:
+        """Get list of available Gemini models that support video input."""
+        try:
+            client, _ = self._get_client()
+
+            models = []
+            for model in client.list_models():
+                # Must support generateContent method
+                if "generateContent" not in model.supported_generation_methods:
+                    continue
+
+                model_id = model.name.replace("models/", "")
+
+                # Only include gemini models
+                if not model_id.startswith("gemini"):
+                    continue
+
+                # Exclude deprecated/unavailable models
+                if self._is_deprecated_model(model_id):
+                    continue
+
+                # Check if model supports video input
+                supports_video = False
+
+                input_limit = getattr(model, "input_token_limit", 0)
+
+                video_capable_patterns = [
+                    "gemini-1.5-pro",
+                    "gemini-1.5-flash",
+                    "gemini-2.0",
+                    "gemini-2.5",
+                    "gemini-exp",
+                ]
+
+                for pattern in video_capable_patterns:
+                    if pattern in model_id:
+                        supports_video = True
+                        break
+
+                description = (model.description or "").lower()
+                if "video" in description or "multimodal" in description:
+                    supports_video = True
+
+                if input_limit and input_limit >= 1000000:
+                    supports_video = True
+
+                if supports_video:
+                    models.append({
+                        "id": model_id,
+                        "name": model.display_name,
+                        "description": model.description or "",
+                        "input_token_limit": input_limit,
+                        "output_token_limit": getattr(model, "output_token_limit", None),
+                        "supports_video": True,
+                    })
+
+            def sort_key(m):
+                model_id = m["id"]
+                if "2.5" in model_id:
+                    return (0, model_id)
+                elif "2.0" in model_id:
+                    return (1, model_id)
+                elif "1.5-pro" in model_id:
+                    return (2, model_id)
+                elif "1.5-flash" in model_id:
+                    return (3, model_id)
+                else:
+                    return (9, model_id)
+
+            models.sort(key=sort_key)
+
+            return models if models else self.DEFAULT_MODELS
+
+        except Exception:
+            return self.DEFAULT_MODELS
+
+    def validate_api_key(self) -> bool:
+        """Validate API key by checking format."""
+        try:
+            api_key = self.api_key or config_manager.get_api_key("gemini")
+            if not api_key:
+                return False
+            return api_key.startswith("AIza") and len(api_key) >= 35
+        except Exception:
+            return False
+
+    async def validate_api_key_async(self) -> bool:
+        """Validate Gemini API key - check format only, real validation on first use."""
+        try:
+            api_key = self.api_key or config_manager.get_api_key("gemini")
+            if not api_key:
+                return False
+
+            if api_key.startswith("AIza") and len(api_key) >= 35:
+                return True
+
+            return False
+        except Exception:
+            return False
+
+    async def combine_analyses(self, analyses: List[str], combine_prompt: str) -> str:
+        """Combine multiple chunk analyses into one."""
+        try:
+            _, model = self._get_client()
+
+            combined_text = "\n\n---\n\n".join([
+                f"=== Chunk {i+1} Analysis ===\n{analysis}"
+                for i, analysis in enumerate(analyses)
+            ])
+
+            full_prompt = f"{combine_prompt}\n\n{combined_text}"
+
+            response = await asyncio.to_thread(
+                model.generate_content,
+                full_prompt
+            )
+
+            return response.text
+
+        except Exception as e:
+            error_str = str(e).lower()
+            if "429" in error_str or "rate" in error_str:
+                raise RateLimitError(f"Rate limit exceeded: {e}")
+            raise AnalyzerError(f"Failed to combine analyses: {e}")
