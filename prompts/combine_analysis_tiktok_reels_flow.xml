@@ -1,10 +1,9 @@
+
 <?xml version="1.0" encoding="UTF-8"?>
 <prompt>
   <task>Combine partial TikTok/Reels reverse-engineering analyses into one faithful, complete reference breakdown and one final Google Flow prompt.</task>
-  <input_data>
-    <chunk_analyses>{chunk_analyses}</chunk_analyses>
-  </input_data>
   <instructions>
+    <item>The partial chunk analyses are provided after these instructions, separated by chunk headings. Use all of them as the input.</item>
     <item>Merge all chunks in chronological order into a continuous analysis of the original complete video.</item>
     <item>Convert every chunk-relative timestamp to an absolute timestamp using its supplied chunk start offset. Never reset timecodes at chunk boundaries.</item>
     <item>Remove duplicated overlap descriptions while preserving every unique action, shot, dialogue line, sound cue, and continuity detail.</item>
