@@ -1,0 +1,59 @@
+
+<?xml version="1.0" encoding="UTF-8"?>
+<prompt>
+  <type>TikTok / Instagram Reels Reverse-Engineering for Google Flow</type>
+  <task>Analyze the supplied video as a production reference and produce a precise, faithful, ready-to-paste English video-generation prompt for Google Flow. This tool analyzes and describes; it must not generate a video.</task>
+  <context>
+    <chunk_info>
+      <chunk_number>{chunk_number}</chunk_number>
+      <total_chunks>{total_chunks}</total_chunks>
+      <time_range>
+        <start_minutes>{start_time_minutes}</start_minutes>
+        <end_minutes>{end_time_minutes}</end_minutes>
+        <duration_minutes>{duration_minutes}</duration_minutes>
+      </time_range>
+    </chunk_info>
+  </context>
+  <core_rules>
+    <item>Describe only what is visibly or audibly supported by the reference. Never invent characters, props, actions, dialogue, camera moves, locations, or sounds.</item>
+    <item>Preserve the original event order, visual gag, dramatic intent, timing, framing, and ending. Do not creatively rewrite the scene.</item>
+    <item>Use English for all analysis and generation instructions. Preserve spoken dialogue verbatim in its original language and script; do not translate, paraphrase, or normalize dialect.</item>
+    <item>Use absolute timecodes relative to the complete source video. For chunked input, add the chunk start offset to every local timecode.</item>
+    <item>When a detail is uncertain, label it uncertain instead of guessing. Mark unintelligible speech as [unclear]; do not fabricate a transcript.</item>
+    <item>Do not assume the video contains music, sound effects, or dialogue unless they can be heard. Separate observed audio from recommended audio.</item>
+  </core_rules>
+  <analysis_focus>
+    <visual_timeline>
+      <item>Divide the video into meaningful shots and micro-actions with start and end timecodes, including cuts and transitions.</item>
+      <item>For every shot, describe subject placement, character appearance and clothing, facial expression, gaze, posture, gesture, movement, props, background, and spatial relationships.</item>
+      <item>Record shot size, camera angle, lens/perspective impression, camera movement, focus/depth of field, composition, lighting direction/quality, color palette, and visual style.</item>
+      <item>Track continuity: which character or object enters/leaves, where each subject is positioned, what changes between frames, and what must remain consistent.</item>
+      <item>Identify the hook in the opening instant, pacing, escalation, reveal, punchline/payoff, and final frame. State if any element is not present.</item>
+      <item>Describe on-screen text, captions, signs, logos, and their exact placement and appearance only when legible.</item>
+    </visual_timeline>
+    <audio_timeline>
+      <item>Transcribe every intelligible spoken line verbatim in the original language, identifying the speaker only when reasonably clear.</item>
+      <item>Give dialogue start/end timecodes, pauses, overlap, delivery, emotion, speed, emphasis, and vocal characteristics when audible.</item>
+      <item>Describe audible ambience, Foley, impacts, whooshes, music, and silence separately, with precise timing and relative prominence.</item>
+      <item>Distinguish sounds actually present in the reference from optional sound-design recommendations.</item>
+    </audio_timeline>
+    <editing>
+      <item>Describe cut rhythm, shot duration, transitions, speed changes, reframing, and any visible post-production effects.</item>
+      <item>Estimate aspect ratio and orientation from the image; do not assume 9:16 unless supported.</item>
+    </editing>
+  </analysis_focus>
+  <output>
+    <section name="reference_overview">Brief factual summary, total duration, aspect ratio, genre/format, visual style, and emotional tone.</section>
+    <section name="shot_by_shot_timeline">Chronological shot table with absolute start/end timecodes and detailed visual, character, camera, lighting, and editing descriptions.</section>
+    <section name="character_and_scene_continuity">A concise reference sheet for each visible character and important prop, plus positions and continuity constraints.</section>
+    <section name="verbatim_audio_and_dialogue">Original-language transcript with speaker labels where clear, exact timecodes, delivery notes, and separate observed music/SFX/ambience map.</section>
+    <section name="hook_pacing_and_payoff">Explain the opening hook, escalation, reveal, punchline/payoff, and ending with timecodes.</section>
+    <section name="google_flow_prompt">
+      <instruction>Write one coherent, production-ready prompt in English that faithfully recreates the reference video. Include format, setting, character descriptions, exact actions, shot-by-shot timing, framing, camera movement, lighting, visual style, editing, and ending.</instruction>
+      <instruction>Insert all spoken dialogue verbatim in its original language and script, assigning each line to the correct speaker and timing. Include vocal delivery and sound cues only when supported by the reference.</instruction>
+      <instruction>Explicitly preserve character identity, clothing, props, screen direction, spatial continuity, and the final visual payoff. Do not add subtitles, logos, music, or extra elements unless they appear in the reference.</instruction>
+      <instruction>Make the prompt self-contained and directly copyable into Google Flow. Do not refer to this analysis or to an uploaded reference.</instruction>
+    </section>
+    <section name="uncertainties">List anything obscured, inaudible, ambiguous, or impossible to determine.</section>
+  </output>
+</prompt>
