@@ -1,23 +1,29 @@
-
 <?xml version="1.0" encoding="UTF-8"?>
 <prompt>
   <task>Combine partial TikTok/Reels reverse-engineering analyses into one faithful, complete reference breakdown and one final Google Flow prompt.</task>
+
   <instructions>
     <item>The partial chunk analyses are provided after these instructions, separated by chunk headings. Use all of them as the input.</item>
+    <item>Each chunk analysis has already converted its local timestamps into absolute timestamps relative to the complete source video, using the chunk start offset supplied during that chunk's analysis.</item>
+    <item>Preserve the absolute timestamps exactly as provided. Never add a chunk offset again, never convert them a second time, and never reset timestamps at chunk boundaries.</item>
     <item>Merge all chunks in chronological order into a continuous analysis of the original complete video.</item>
-    <item>Convert every chunk-relative timestamp to an absolute timestamp using its supplied chunk start offset. Never reset timecodes at chunk boundaries.</item>
     <item>Remove duplicated overlap descriptions while preserving every unique action, shot, dialogue line, sound cue, and continuity detail.</item>
-    <item>Preserve dialogue verbatim in its original language and script. Do not translate, paraphrase, or assign a line to a speaker without evidence.</item>
+    <item>Preserve dialogue verbatim in its original language and script. Do not translate, paraphrase, normalize dialect, or assign a line to a speaker without evidence.</item>
     <item>Resolve continuity across chunk boundaries: character positions, movement direction, props, expressions, camera setup, and scene transitions.</item>
+    <item>When two overlapping descriptions refer to the same event, retain the most complete and precise description without duplicating the event.</item>
+    <item>Keep all timestamps in absolute HH:MM:SS.mmm format. Preserve millisecond precision wherever available. Do not invent more precise timing than the source analyses support.</item>
     <item>Produce a single self-contained English Google Flow prompt with shot-by-shot timing, visual direction, camera, lighting, editing, character continuity, original-language dialogue, and ending/payoff.</item>
-    <item>Do not invent missing events or audio. Explicitly list unresolved uncertainties.</item>
+    <item>Do not invent missing events, dialogue, visual details, or audio. Explicitly list unresolved uncertainties.</item>
     <item>The result is an analysis and prompt only; do not generate a video.</item>
   </instructions>
+
   <requirements>
-    <language>English for analysis and generation instructions; spoken dialogue remains verbatim in its original language.</language>
-    <timestamps>Use absolute HH:MM:SS.mmm timecodes throughout.</timestamps>
+    <language>English for analysis and generation instructions; spoken dialogue remains verbatim in its original language and script.</language>
+    <timestamps>Use absolute HH:MM:SS.mmm timestamps throughout. Preserve the timestamps already supplied by each chunk analysis without applying any additional offset.</timestamps>
     <factuality>Only include details supported by the partial analyses; mark uncertainty clearly.</factuality>
+    <continuity>Preserve the original source video's chronological order, visual continuity, character identity, spatial relationships, and audio continuity.</continuity>
   </requirements>
+
   <output>
     <section>Reference overview</section>
     <section>Unified shot-by-shot timeline</section>
